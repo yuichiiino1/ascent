@@ -175,6 +175,12 @@ def select_device(cfg, rank):
 
         logging.info(f"Selected device: {device}")
 
+    if isinstance(device, torch.device) and device.type == "cuda":
+        allow_tf32 = cfg.get("allow_tf32", True)
+        torch.backends.cuda.matmul.allow_tf32 = allow_tf32
+        torch.backends.cudnn.allow_tf32 = allow_tf32
+        logging.info(f"TF32 matmul/cudnn: {allow_tf32}")
+
     return device
 
 
