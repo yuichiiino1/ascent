@@ -228,6 +228,7 @@ class ObjectEmbeddingDataset3D(Dataset):
         self.empty_image = empty_image
         if empty_image:
             self.image_dim = None
+        self.lazy_loading = lazy_loading
 
         self.zarr_data = None
         if image_file.endswith(".h5"):
@@ -331,32 +332,31 @@ class ObjectEmbeddingDataset3D(Dataset):
         if frame_sample_method not in (None, "regular", "first"):
             raise ValueError(f"Unsupported frame sample method: {frame_sample_method}")
 
-        if frame_sample_method is None:
-            return
-
-        assert (
-            isinstance(frame_sample_size, int) and frame_sample_size > 0
-        ), "frame_sample_size must be natural number"
-
-        logging.info(
-            f"Sample {frame_sample_size} / {len(self.frame_list)} frames using {frame_sample_method}"
-        )
-
-        if frame_sample_method == "regular":
-            sample_interval = len(self.frame_list) // frame_sample_size
-            self.frame_list = self.frame_list[::sample_interval][:frame_sample_size]
+        if frame_sample_method is not None:
             assert (
-                len(self.frame_list) == frame_sample_size
-            ), "Sampled frames do not match the expected size"
-        elif frame_sample_method == "first":
-            self.frame_list = self.frame_list[:frame_sample_size]
+                isinstance(frame_sample_size, int) and frame_sample_size > 0
+            ), "frame_sample_size must be natural number"
+
+            logging.info(
+                f"Sample {frame_sample_size} / {len(self.frame_list)} frames using {frame_sample_method}"
+            )
+
+            if frame_sample_method == "regular":
+                sample_interval = len(self.frame_list) // frame_sample_size
+                self.frame_list = self.frame_list[::sample_interval][:frame_sample_size]
+                assert (
+                    len(self.frame_list) == frame_sample_size
+                ), "Sampled frames do not match the expected size"
+            elif frame_sample_method == "first":
+                self.frame_list = self.frame_list[:frame_sample_size]
+
+            logging.info(f"Sampled frames: {self.frame_list}")
 
         objects_by_frame = objects_by_frame[self.frame_list]
         self.max_objects = int(objects_by_frame.agg(len).max())
         self.objects_by_frame = {
             frame: objects_by_frame[frame] for frame in self.frame_list
         }
-        logging.info(f"Sampled frames: {self.frame_list}")
 
     def get_image_at(self, t: int) -> torch.Tensor:
         if self.zarr_data is not None:
@@ -404,7 +404,8 @@ class ObjectEmbeddingDataset3D(Dataset):
                     # normalize per loaded frame (no clipping afterwards)
                     vol = self._maybe_normalize(vol)
 
-            self.image_stack[t] = vol
+            if not self.lazy_loading:
+                self.image_stack[t] = vol
             return vol
 
     def get_frame(self, idx):
