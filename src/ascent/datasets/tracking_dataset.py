@@ -353,7 +353,25 @@ class ObjectEmbeddingDataset3D(Dataset):
             logging.info(f"Sampled frames: {self.frame_list}")
 
         objects_by_frame = objects_by_frame[self.frame_list]
-        self.max_objects = int(objects_by_frame.agg(len).max())
+
+        counts = objects_by_frame.map(len)
+        median_count = float(counts.median())
+        outlier_threshold = max(median_count * 20, 50)
+        outliers = counts[counts > outlier_threshold]
+        if len(outliers) > 0:
+            for frame, n in outliers.items():
+                logging.warning(
+                    f"Frame {frame} has {n} objects, which is more than "
+                    f"{outlier_threshold:.0f} (>20x the median of {median_count:.0f} "
+                    "objects/frame across the sampled frames). This is often caused by "
+                    "a corrupted/blank frame where peak detection flags every pixel as "
+                    "an object, which inflates max_objects (used for padding every "
+                    "batch item) and can trigger huge GPU memory allocations during "
+                    "training. Consider inspecting and removing this frame from the "
+                    "image/coordinate files."
+                )
+
+        self.max_objects = int(counts.max())
         self.objects_by_frame = {
             frame: objects_by_frame[frame] for frame in self.frame_list
         }
