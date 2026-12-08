@@ -69,7 +69,7 @@ class LocalFeatureNet(nn.Module):
             grid_z.append(
                 torch.full(
                     (patch_size, patch_size),
-                    z_offset * 2 / (D - 1),
+                    z_offset * 2 / (D - 1) if D > 1 else 0.0,  # 2D data (D == 1)
                     dtype=torch.float,
                     device=image.device,
                 )
@@ -103,6 +103,8 @@ class LocalFeatureNet(nn.Module):
             )
             center_positions[:, 0, 0, 0, 2] = (
                 object_positions[i, :, 0] / (D - 1) * 2 - 1
+                if D > 1
+                else torch.zeros_like(object_positions[i, :, 0])  # 2D data (D == 1)
             )
 
             # Get final sampling grid
