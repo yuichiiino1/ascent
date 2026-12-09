@@ -87,7 +87,8 @@ def modify_channelvit_input_channels(model, new_in_chans):
             if is_hcs:
                 new_channel_embed.weight = old_channel_embed.weight[:new_in_chans, :]
             else:
-                new_channel_embed = old_channel_embed[:, :, :new_in_chans, :, :]
+                # Copy into the Parameter (slicing would return a plain Tensor)
+                new_channel_embed.copy_(old_channel_embed[:, :, :new_in_chans, :, :])
 
         # Initialize the new channels with the mean of existing channels
         if new_in_chans > original_in_chans:
